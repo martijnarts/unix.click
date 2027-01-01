@@ -11,6 +11,11 @@ window.addEventListener('load', () => {
     const MINUTE = 60 * 1000;
     const DAY = 24 * 60 * MINUTE;
     const MAX_DATE = 8.64e15;
+    const ISO_DATE = /([+-]\d{6}|\d{4})-?(\d\d)-?(\d\d)/;
+    const ISO_TIME = /(\d\d):?(\d\d)(?::?(\d\d)(?:[.,](\d+))?)?/;
+    const ISO_OFFSET = /(Z)|([+-])(\d\d)(?::?(\d\d))?/;
+    const ISO_8601 = new RegExp(`^${ISO_DATE.source}`
+        + `(?:[T ]${ISO_TIME.source}(?: ?(?:${ISO_OFFSET.source}))?)?$`, 'i');
 
     let useMilliseconds = millisecondsCheckbox.checked;
 
@@ -72,7 +77,7 @@ window.addEventListener('load', () => {
     }
 
     // `wall` is a time in the selected zone, as if it were UTC.
-    function fromWall(wall, preferredOffset) {
+    function fromWall(wall, preferredOffset = offsetAt(wall - DAY)) {
         const before = offsetAt(wall - DAY);
         const offset = [preferredOffset, before, offsetAt(wall + DAY)]
             .find((candidate) => offsetAt(wall - candidate) === candidate);
@@ -129,8 +134,35 @@ window.addEventListener('load', () => {
     }
 
     function readISO() {
-        const parsed = Date.parse(iso8601.value);
+        const parsed = parseISO(iso8601.value);
         show(isNaN(parsed) ? instant : parsed);
+    }
+
+    // Date.parse() differs between browsers for much of ISO 8601, and it reads
+    // a time without an offset in the browser's zone, not in the selected one.
+    function parseISO(text) {
+        const [match, year, month, day, hours = '00', minutes = '00',
+            seconds = '00', fraction = '', utc, sign, offsetHours,
+            offsetMinutes = 0] = text.trim().match(ISO_8601) || [];
+        if (!match || hours > 23 || offsetHours > 23 || offsetMinutes > 59) {
+            return NaN;
+        }
+
+        const milliseconds = fraction.slice(0, 3).padEnd(3, '0');
+        const wall = Date.parse(`${year}-${month}-${day}`
+            + `T${hours}:${minutes}:${seconds}.${milliseconds}Z`);
+        // Some browsers turn February 30 into March 2.
+        if (isNaN(wall) || new Date(wall).getUTCDate() !== +day) {
+            return NaN;
+        }
+
+        if (utc) {
+            return wall;
+        }
+        if (sign) {
+            return wall - +`${sign}1` * (offsetHours * 60 + +offsetMinutes) * MINUTE;
+        }
+        return fromWall(wall);
     }
 
     function readCalendar([date]) {
@@ -161,10 +193,13 @@ window.addEventListener('load', () => {
         event.stopPropagation();
 
         const paste = (event.clipboardData || window.clipboardData)
-            .getData('text');
+            .getData('text')
+            .trim();
         if (paste.match(/^\d+$/)) {
             unix.value = +paste;
             readUnix();
+        } else if (!isNaN(parseISO(paste))) {
+            show(parseISO(paste));
         }
     }
 
