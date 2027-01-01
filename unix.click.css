@@ -55,8 +55,23 @@ html, body {
 .timestamp--milliseconds {
     width: 208px;
 }
-.iso8601 {
+.iso8601,
+.time-zone {
     width: 335px;
+}
+.time-zone {
+    background-color: #fff;
+    font-size: 1rem;
+    padding: 5px 4px;
+}
+.zoned {
+    display: block;
+    font-family: Monaco, monospace;
+    font-size: 1.1rem;
+    margin-top: .5rem;
+    padding: 2px 5px;
+    user-select: all;
+    white-space: nowrap;
 }
 
 .flatpickr-calendar {
